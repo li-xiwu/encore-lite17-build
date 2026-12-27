@@ -1,0 +1,46 @@
+name: ipad-exports
+# iPad Pro (M2) 的 iPadOS 17.0 接口清单，只用来核对 17.0 的库
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  PYTHONUTF8: 1
+jobs:
+  exports:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 工具
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy & numpy=$!
+          brew install -q ipsw & ipsw=$!
+          wait $numpy; wait $ipsw
+          ipsw version; df -h /
+      - name: 取系统库
+        env:
+          URL: https://updates.cdn-apple.com/2023FallFCS/fullrestores/042-49498/8EBB3EC5-4819-4481-85CB-8F49BF3EFD16/iPad14,3,iPad14,4,iPad14,5,iPad14,6_17.0_21A329_Restore.ipsw
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fw"; cd "$RUNNER_TEMP/fw"
+          ipsw --no-color extract --dyld --dyld-arch arm64e --remote "$URL" -o "$RUNNER_TEMP/fw"
+          find . -name 'dyld_shared_cache_arm64e' -print
+          find . -path '*21A329*' -name 'dyld_shared_cache_arm64e' | grep -q .
+      - name: 接口清单
+        run: |
+          set -euo pipefail
+          cache="$(find "$RUNNER_TEMP/fw" -name dyld_shared_cache_arm64e | head -n 1)"
+          "$RUNNER_TEMP/venv/bin/python" ci/list_exports.py "$(dirname "$cache")" "$PWD/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ref-17.0-ipad
+          path: out
+          retention-days: 7
+          if-no-files-found: error
