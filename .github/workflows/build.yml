@@ -34,7 +34,7 @@ jobs:
         shell: bash -euo pipefail {0}
       # 有类型重复或链接失败时脚本返回非零，这里就停
       - name: 兼容库
-        run: python3 tweak/ios17/build_compat.py 17.1 2>&1 | tee logs/compat.txt
+        run: python3 tweak/ios17/build_compat.py 17.1 "$PWD/ci/extra-wanted.txt" 2>&1 | tee logs/compat.txt
         shell: bash -euo pipefail {0}
       - name: 安装包
         run: python3 tweak/ios17/package.py --roothide 17.1 2>&1 | tee logs/package.txt

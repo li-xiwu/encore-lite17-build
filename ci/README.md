@@ -7,5 +7,6 @@
 - `.github/workflows/build.yml`：手动启动，用 Xcode 27.1 编译，结果在该次运行的 Artifacts 里保留 7 天。
 
 与作者的做法不同：没有 iOS 18.6 的接口清单，只在 18.6 系统库里、SDK 和 PR 的常用清单都没有的接口不会导出。
+已知受影响的写在 `ci/extra-wanted.txt`，目前是网页登录用的 `ASWebAuthenticationSessionCallback`。
 
-状态：没验证。还没有在云端编译过，也没有在手机上装过。
+状态：没验证。提交 8edc2c5 在云端编译成功，并在电脑上对照 17.1.2 的系统库核对过，没有在手机上装过。
