@@ -1,0 +1,109 @@
+name: all
+# 17.0 到 17.3.1 的完整安装包，rootless 和 RootHide 各一个。只能手动启动
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  PYTHONUTF8: 1
+jobs:
+  # 从苹果官方固件里取系统库，只留下接口名，系统库随机器一起销毁
+  exports:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: '17.0', build: 21A329, path: 2023FallFCS/fullrestores/042-49425/B01AA143-8F56-4227-B220-2866C44FECC8 }
+          - { version: '17.2', build: 21C62, path: 2023FallFCS/fullrestores/042-36595/32BFE2E4-CE7B-48EC-8ABC-2A3B7BB5C119 }
+          - { version: '17.3', build: 21D50, path: 2024WinterFCS/fullrestores/042-81094/C8A89460-67A8-45E9-96D6-4B08B21C976B }
+          - { version: '18.6', build: 22G86, path: 2025SummerFCS/fullrestores/082-99707/079C0720-F656-426A-A384-C6F3262A1324 }
+          # 只用来核对
+          - { version: '17.2.1', build: 21C66, path: 2023FallFCS/fullrestores/052-16899/2490D3C3-EF33-4B7D-9B56-B6F0D05F1466 }
+          - { version: '17.3.1', build: 21D61, path: 2024WinterFCS/fullrestores/052-42099/67F37EAA-C620-444D-9DC0-D5DCC4F9B58A }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 工具
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy & numpy=$!
+          brew install -q ipsw & ipsw=$!
+          wait $numpy; wait $ipsw
+          ipsw version; df -h /
+      - name: 取系统库
+        env:
+          URL: https://updates.cdn-apple.com/${{ matrix.path }}/iPhone14,4_${{ matrix.version }}_${{ matrix.build }}_Restore.ipsw
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fw"; cd "$RUNNER_TEMP/fw"
+          ipsw --no-color extract --dyld --dyld-arch arm64e --remote "$URL" -o "$RUNNER_TEMP/fw"
+          find . -name 'dyld_shared_cache_arm64e' -print
+          find . -path '*${{ matrix.build }}*' -name 'dyld_shared_cache_arm64e' | grep -q .
+      - name: 接口清单
+        run: |
+          set -euo pipefail
+          cache="$(find "$RUNNER_TEMP/fw" -name dyld_shared_cache_arm64e | head -n 1)"
+          "$RUNNER_TEMP/venv/bin/python" ci/list_exports.py "$(dirname "$cache")" "$PWD/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ref-${{ matrix.version }}
+          path: out
+          retention-days: 7
+          if-no-files-found: error
+  build:
+    needs: exports
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ref-*
+          path: refs
+      - name: 准备
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          xcrun swiftc --version | tee logs/versions.txt
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q numpy & numpy=$!
+          brew install -q ldid-procursus & ldid=$!
+          bash scripts/modern/swiftrt/fetch_sources.sh & swift=$!
+          wait $numpy; wait $ldid; wait $swift
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: 接口清单
+        run: python3 ci/prepare_all.py refs | tee -a logs/versions.txt
+        shell: bash -euo pipefail {0}
+      # 有类型重复或链接失败时脚本返回非零，这里就停
+      - name: 兼容库
+        run: |
+          for version in 17.0 17.1 17.2 17.3; do
+            echo "== $version"
+            python3 tweak/ios17/build_compat.py $version "$PWD/ci/extra-wanted.txt" 2>&1 | tee logs/compat-$version.txt
+          done
+        shell: bash -euo pipefail {0}
+      - name: 安装包
+        run: |
+          python3 tweak/ios17/package.py 2>&1 | tee logs/package.txt
+          python3 tweak/ios17/package.py --roothide 2>&1 | tee -a logs/package.txt
+        shell: bash -euo pipefail {0}
+      - name: 保存结果
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UNTESTED-encore-lite17
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            logs
+            build/ios17/*.deb

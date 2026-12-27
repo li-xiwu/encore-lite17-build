@@ -1,4 +1,4 @@
-# 只给 iOS 17.1.x RootHide 用的编译
+# Encore-Lite PR 82 的编译
 
 除 `ci/` 和 `.github/` 外，全部文件都来自 https://github.com/px86-dev/Encore-Lite/pull/82 的提交 `0d7d2cc`，未改动，许可证见 `LICENSE`（GPL-3.0）。
 
@@ -9,4 +9,11 @@
 与作者的做法不同：没有 iOS 18.6 的接口清单，只在 18.6 系统库里、SDK 和 PR 的常用清单都没有的接口不会导出。
 已知受影响的写在 `ci/extra-wanted.txt`，目前是网页登录用的 `ASWebAuthenticationSessionCallback`。
 
-状态：没验证。提交 8edc2c5 在云端编译成功，并在电脑上对照 17.1.2 的系统库核对过，没有在手机上装过。
+## 全部系统
+
+`.github/workflows/all.yml` 编译 17.0 到 17.3.1 的完整安装包，rootless 和 RootHide 各一个。它按作者的方法从苹果官方固件（iPhone 13 mini）取 17.0、17.2、17.3 和 18.6 的系统库，只留下接口名清单；17.1 仍用 `ci/ref-17.1/`。
+
+## 测试情况
+
+- 提交 5209c1f 的 17.1 RootHide 包：2026-12-27 在一台 iPhone 14 Pro Max（iOS 17.1.2，RootHide）上装过。Claude 1.261223.19 能打开、能发消息、能发送文件。
+- 其他系统、rootless 和完整安装包：没验证。
